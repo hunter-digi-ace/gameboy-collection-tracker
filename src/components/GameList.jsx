@@ -9,7 +9,7 @@ export function Badge({ g }) {
   return <span class={"badge " + cls}>{label}{g.k === "h" ? " · homebrew" : ""}</span>;
 }
 
-export function GameList({ games, coll, setColl, onOpen, resetKey }) {
+export function GameList({ games, coll, setColl, onOpen, resetKey, selectedId }) {
   const [shown, setShown] = useState(PAGE);
   const sentinel = useRef();
 
@@ -32,7 +32,7 @@ export function GameList({ games, coll, setColl, onOpen, resetKey }) {
         const wish = isWish(coll, g.id);
         const alt = g.en || (g.ro && g.ro !== g.t ? g.ro : "") || g.o || "";
         return (
-          <li key={g.id} class={"row" + (copias.length ? " owned" : "")}>
+          <li key={g.id} class={"row" + (copias.length ? " owned" : "") + (g.id === selectedId ? " sel" : "")}>
             <button class="rowmain" onClick={() => onOpen(g)}>
               <div class="title">{g.t}</div>
               {alt && <div class="alt">{alt}</div>}

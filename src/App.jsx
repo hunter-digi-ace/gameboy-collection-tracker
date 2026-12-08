@@ -99,7 +99,12 @@ export function App() {
     addEventListener("popstate", onPop);
     return () => removeEventListener("popstate", onPop);
   }, []);
-  const open = (g) => { history.pushState({ ficha: g.id }, ""); setSelected(g); };
+  // En el PC la ficha sale al lado de la lista: abrir otra la sustituye
+  const open = (g) => {
+    if (history.state?.ficha) history.replaceState({ ficha: g.id }, "");
+    else history.pushState({ ficha: g.id }, "");
+    setSelected(g);
+  };
   const close = () => { if (history.state?.ficha) history.back(); else setSelected(null); };
 
   const results = useMemo(
@@ -112,7 +117,7 @@ export function App() {
   if (!catalog) return <div class="center">Cargando catálogo…</div>;
 
   return (
-    <div class="app">
+    <div class={"app" + (selected ? " with-detail" : "")}>
       {tab === "buscar" && (
         <>
           <header class="top">
@@ -136,7 +141,7 @@ export function App() {
               {!online && <span class="offline"> · sin conexión</span>}
             </div>
           </header>
-          <GameList games={results} coll={coll} setColl={setColl} onOpen={open} resetKey={query + JSON.stringify(filters)} />
+          <GameList games={results} coll={coll} setColl={setColl} onOpen={open} selectedId={selected?.id} resetKey={query + JSON.stringify(filters)} />
         </>
       )}
       {tab === "stats" && <Stats games={catalog.juegos} coll={coll} />}

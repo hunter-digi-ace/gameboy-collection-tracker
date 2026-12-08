@@ -40,7 +40,7 @@ export function GameDetail({ game: g, coll, setColl, onClose }) {
   return (
     <div class="sheet" role="dialog">
       <div class="sheethead">
-        <button class="back" onClick={onClose}>‹ Volver</button>
+        <button class="back" onClick={onClose}><span class="m">‹ Volver</span><span class="d">✕ Cerrar</span></button>
         <span class="sid">{g.id}</span>
       </div>
       <div class="sheetbody">

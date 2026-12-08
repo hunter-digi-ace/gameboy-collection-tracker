@@ -160,3 +160,35 @@ button { background: none; border: none; cursor: pointer; }
 .unlock .primary { margin-top: 0; }
 .msg.err { color: #ff7a7a !important; }
 .small { font-size: 13px; opacity: .75; }
+
+/* ── PC / pantalla ancha: menú a la izquierda, lista en medio y ficha a la derecha ── */
+.back .d { display: none; }
+.row.sel { background: var(--bg-hover); }
+@media (min-width: 900px) {
+  :root { --side: 190px; --detail: 460px; }
+  .app { max-width: none; margin: 0 0 0 var(--side); padding-bottom: 0; }
+  .app.with-detail { margin-right: var(--detail); }
+  .app > .top, .app > .list, .app > .empty, .app > .page { max-width: 1000px; margin-left: auto; margin-right: auto; }
+  .page { max-width: 760px; padding-top: 28px; }
+  .rowmain:hover, .rowmain:active { background: var(--bg-hover); }
+  .filters { flex-wrap: wrap; overflow: visible; row-gap: 8px; }
+  .chip:hover { border-color: var(--accent); }
+
+  .bottom {
+    top: 0; right: auto; width: var(--side); height: auto; padding: 16px 10px;
+    flex-direction: column; justify-content: flex-start; gap: 4px;
+    border-top: none; border-right: 1px solid var(--border);
+  }
+  .bottom::before { content: "🎮 Catálogo GB"; font-weight: 700; padding: 4px 12px 16px; }
+  .bottom button { flex: none; flex-direction: row; justify-content: flex-start; gap: 10px; padding: 10px 12px; border-radius: 10px; font-size: 15px; }
+  .bottom button span { font-size: 18px; }
+  .bottom button:hover { background: var(--bg-hover); }
+  .bottom button.on { background: var(--bg-card); }
+
+  .sheet { left: auto; width: var(--detail); border-left: 1px solid var(--border); z-index: 30; animation: none; }
+  .back .m { display: none; }
+  .back .d { display: inline; font-size: 15px; }
+}
+@media (min-width: 1400px) {
+  :root { --detail: 560px; }
+}
