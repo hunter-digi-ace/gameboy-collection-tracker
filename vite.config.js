@@ -3,10 +3,7 @@ import preact from "@preact/preset-vite";
 
 export default defineConfig({
   plugins: [preact()],
-  // Change this to match your GitHub repository name
+  // Nombre del repositorio en GitHub Pages
   base: "/gameboy-collection-tracker/",
-  build: {
-    outDir: "dist",
-    sourcemap: false,
-  },
+  build: { outDir: "dist", sourcemap: false },
 });

@@ -1,6 +1,12 @@
 node_modules/
 dist/
 .env
+.dev.vars
 .wrangler/
 *.pyc
 __pycache__/
+# Los datos del catálogo NO se suben: solo public/catalog.enc (cifrado)
+data/
+*.csv
+public/catalog.json
+cloudflare-worker/catalogo.sql

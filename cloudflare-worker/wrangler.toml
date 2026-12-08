@@ -2,15 +2,21 @@ name = "gb-collection-bot"
 main = "src/index.js"
 compatibility_date = "2025-06-01"
 
-# Free tier: 100k requests/day, 10ms CPU (unbundled: 50ms)
-# Set to unbundled for more CPU time on photo uploads (Phase 2)
-# usage_model = "unbound"  # uncomment if hitting CPU limits
-
 [observability]
 enabled = true
 
-# Secrets (set via `wrangler secret put <NAME>`):
-#   TELEGRAM_BOT_TOKEN
-#   SUPABASE_URL
-#   SUPABASE_SERVICE_KEY
-#   AUTHORIZED_USERS   (comma-separated Telegram user IDs)
+[vars]
+# Dirección de la app (la que abre el enlace de /enlazar)
+APP_URL = "https://hunter-digi-ace.github.io/gameboy-collection-tracker/"
+
+# Base de datos D1. Créala con `npx wrangler d1 create gb-catalogo`
+# y copia aquí el database_id que te dé.
+[[d1_databases]]
+binding = "DB"
+database_name = "gb-catalogo"
+database_id = "PON-AQUI-EL-ID-DE-D1"
+
+# Secretos (NO van aquí; se ponen con `npx wrangler secret put NOMBRE`):
+#   TELEGRAM_BOT_TOKEN   token de @BotFather
+#   WEBHOOK_SECRET       una cadena larga al azar (la misma que en setWebhook)
+#   AUTHORIZED_USERS     tu id de Telegram (varios separados por comas)

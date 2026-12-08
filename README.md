@@ -1,144 +1,76 @@
-# Game Boy Collection Tracker
+# Catálogo Game Boy
 
-🎮 Track your Game Boy cartridge collection from anywhere.
+Catálogo completo de **Game Boy, Game Boy Color y Game Boy Advance** (oficiales, bootlegs y homebrew) con tu colección.
+Pensado para el móvil y para usarlo **sin conexión**, por ejemplo en un mercadillo.
 
-**Two interfaces, one database:**
-- 📱 **Telegram Bot** — quick search & add from your phone while shopping
-- 💻 **Web App** — rich browsing with filters, stats, and photos on PC
+## Cómo se usa
 
-## Commands
+- Abre la web en el móvil e instálala: en Android, menú ⋮ → «Instalar aplicación»; en iPhone, Compartir → «Añadir a pantalla de inicio».
+- Después funciona sin internet: el catálogo entero queda guardado en el móvil.
+- **Buscar:** por nombre en español, inglés, japonés o romaji, o por el código de la etiqueta del cartucho (por ejemplo `AW2` → Wario Land II).
+- **Filtros:** Tengo / Me falta / Busco, consola, cartucho gris, negro o transparente, región, oficiales, bootlegs o homebrew.
+- **✓ Lo tengo:** un toque y queda guardado. En la ficha apuntas la versión (JP, US, EU, ES…), el estado (solo cartucho, con caja, completo) y el precio. Puedes tener varias copias del mismo juego.
+- **★ Lo busco:** tu lista de compra.
+- **Copia de seguridad:** en Ajustes → «Descargar copia». Guárdala (por ejemplo, envíatela por Telegram). Con «Restaurar copia» la recuperas en otro móvil.
 
-### Telegram Bot
+La colección se guarda en el propio móvil y, si la enlazas con el bot de Telegram, también en tu bot (se juntan solas cuando hay conexión).
 
-| Command | Alias | What it does |
-|---------|-------|-------------|
-| `/start` | `/help` | Welcome message + keyboard shortcuts |
-| `/search zelda` | `/s zelda` | Search games by name or ID. Shows ✅/❌ inline |
-| `/check zelda` | `/c zelda` | Quick check: do you own this game? Shows price too |
-| `/add GB-0123` | `/a GB-0123` | Add game to your collection |
-| `/remove GB-0123` | `/rm GB-0123` | Remove from collection (with confirmation) |
-| `/price GB-0123 25` | — | Set price paid |
-| `/list` | `/l` | View your collection grouped by platform |
-| `/list GB` | — | Filter collection by platform |
-| `/stats` | — | Stats with bars per platform + total spent |
+## El catálogo va cifrado
 
-You can also just **type any game name** and it'll search automatically.
+Los datos no están en el repositorio. La web solo lleva `public/catalog.enc`, el catálogo cifrado (AES-256) con una clave que eliges tú. La primera vez que abres la app en un móvil te pide la clave y queda guardada en ese móvil. Sin la clave, el archivo no sirve para nada.
 
-### Web App
-
-- 🔍 Full-text search + filters (platform, genre)
-- ✅ One-click ownership toggle (checkbox)
-- 📊 Stats cards per platform with mini progress bars
-- 🔐 Magic link login (no password) — private collection
-- 📱 Mobile-responsive dark theme
-
-## Architecture
+Para crear o actualizar el catálogo (los CSV se leen de la carpeta del catálogo, dos niveles por encima del repositorio):
 
 ```
-CSV catalog → Supabase (PostgreSQL) ← Telegram Bot (Cloudflare Worker)
-                    ↑                      ↑
-                    └── Web App (GitHub Pages / Preact)
+npm install
+npm run catalogo   # pide la clave dos veces
+git add public/catalog.enc
+git commit -m "Actualizar catálogo"
+git push
 ```
 
-- **Supabase** — PostgreSQL + Auth (magic link) + REST API
-- **Cloudflare Workers** — Telegram bot webhook (grammY)
-- **GitHub Pages** — Static web app (Preact + Vite)
+Esto genera también `cloudflare-worker/catalogo.sql`, los datos para el bot (no se sube a GitHub). Si cambias la clave, cada móvil te la volverá a pedir.
 
-All free. No credit card required.
+## Bot de Telegram
 
-## Setup
+Está en `cloudflare-worker/` (Cloudflare Workers + base de datos D1, gratis y no se borra por no usarla).
 
-### 1. Supabase
+- Escríbele un nombre o un código y te enseña la ficha con botones: ✅ Lo tengo, ⭐ Lo busco, versión (JP, US, EU…).
+- `/tengo`, `/busco`, `/stats`, `/copia` (te manda una copia de seguridad) y `/enlazar`.
+- `/enlazar` te manda un enlace: ábrelo en el móvil donde tienes la app y quedan conectados.
 
-1. Create account at [supabase.com](https://supabase.com) → new project
-2. **SQL Editor** → run [`supabase/migrations/001_schema.sql`](supabase/migrations/001_schema.sql)
-3. **SQL Editor** → run [`supabase/migrations/002_auth.sql`](supabase/migrations/002_auth.sql)
-4. **Authentication → Providers** → enable "Email" provider (disable "Confirm email" for now if testing)
-5. **Authentication → URL Configuration** → set Site URL to your GitHub Pages URL (e.g., `https://username.github.io/gameboy-collection-tracker`)
-6. **Project Settings → API** → copy:
-   - `Project URL` → `SUPABASE_URL`
-   - `service_role` key → `SUPABASE_SERVICE_KEY`
-   - `anon` key → `VITE_SUPABASE_ANON_KEY`
+Puesta en marcha (una vez), desde `cloudflare-worker/`:
 
-### 2. Import Game Catalog
-
-```bash
-cd supabase/scripts
-cp .env.example .env
-# Edit .env with SUPABASE_URL + SUPABASE_SERVICE_KEY
-pip install -r requirements.txt
-python import_data.py
 ```
-
-Expected: **3,647 games + 136 bootlegs**
-
-### 3. Telegram Bot
-
-1. Create bot with [@BotFather](https://t.me/BotFather) → get token
-2. Get your Telegram user ID from [@userinfobot](https://t.me/userinfobot)
-3. Deploy:
-
-```bash
-cd cloudflare-worker
 npm install
 npx wrangler login
-
-# Set secrets:
-npx wrangler secret put SUPABASE_URL
-npx wrangler secret put SUPABASE_SERVICE_KEY
+npx wrangler d1 create gb-catalogo        # copia el database_id en wrangler.toml
+npm run esquema                           # crea las tablas
+npm run catalogo                          # sube el catálogo (antes: npm run catalogo en la raíz)
 npx wrangler secret put TELEGRAM_BOT_TOKEN
-npx wrangler secret put AUTHORIZED_USERS    # e.g., "123456789"
-
-npx wrangler deploy
+npx wrangler secret put WEBHOOK_SECRET     # una cadena larga al azar
+npx wrangler secret put AUTHORIZED_USERS   # tu id de Telegram
+npm run deploy
 ```
 
-4. Set webhook:
+Y dile a Telegram dónde está el bot (en el navegador, cambiando TOKEN, la dirección del Worker y el secreto):
 
-```bash
-curl -F "url=https://gb-collection-bot.YOUR-SUBDOMAIN.workers.dev/telegram" \
-     https://api.telegram.org/bot<TOKEN>/setWebhook
+```
+https://api.telegram.org/botTOKEN/setWebhook?url=https://gb-collection-bot.TU-CUENTA.workers.dev/telegram&secret_token=SECRETO
 ```
 
-5. Link your Telegram user to the collection:
-   - First, log in to the web app (step 4) to create your auth user
-   - Run this in Supabase SQL Editor:
-   ```sql
-   SELECT link_telegram_user(YOUR_TELEGRAM_USER_ID);
-   ```
+Si escribes al bot desde una cuenta que no está en `AUTHORIZED_USERS`, te contesta con tu id para que lo añadas.
 
-### 4. Web App (GitHub Pages)
+## Desarrollo
 
-1. Create a new GitHub repo (e.g., `gameboy-collection-tracker`)
-2. Copy `web-app/` contents to the repo root
-3. **Settings → Secrets and variables → Actions** → add:
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-4. **Settings → Pages** → source = "GitHub Actions"
-5. Edit `vite.config.js` → change `base` to `"/your-repo-name/"`
-6. Push to `main` → deploys automatically
+```
+npm install
+npm run dev      # abre la web en local
+npm run build    # versión final en dist/
+```
 
-### 5. First Login
-
-1. Open the GitHub Pages URL
-2. Enter your email → click "Send Magic Link"
-3. Check inbox → click the link
-4. You're in! Your collection is now private and linked to your account
-5. Run the SQL to link Telegram (step 3.5 above)
-
-## Security
-
-- **Web app**: Row-Level Security ensures only your authenticated account sees your collection
-- **Telegram bot**: `AUTHORIZED_USERS` list limits to your Telegram ID
-- **Database**: `service_role` key never leaves the bot worker (stored in Cloudflare secrets)
-- **Catalog tables**: Public read (game metadata isn't private)
-
-## Free Tier Limits
-
-| Service | Limit | Usage |
-|---------|-------|-------|
-| Supabase DB | 500 MB | ~5 MB (game metadata) |
-| Supabase Auth | 50K MAUs | 1 user |
-| Supabase Storage | 1 GB | Phase 2 photos |
-| Cloudflare Workers | 100K req/day | Bot messages |
-| Cloudflare R2 | 10 GB | Phase 2 photos |
-| GitHub Pages | 100 GB/month | Web app |
+- `scripts/build-catalog.mjs`: convierte los CSV en `public/catalog.enc` (cifrado) y en el SQL del bot.
+- `src/crypto.js`: descifra el catálogo con tu clave.
+- `src/store.js`: la colección (en el móvil, `localStorage`), con la hora de cada cambio para juntarla con la del bot.
+- `src/sync.js`: sincronización con el bot.
+- `public/sw.js`: guarda la app y el catálogo para usarlos sin conexión.

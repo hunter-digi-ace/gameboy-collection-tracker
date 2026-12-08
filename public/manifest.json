@@ -1,16 +1,17 @@
 {
-  "name": "Game Boy Collection Tracker",
-  "short_name": "GB Collection",
-  "description": "Track your Game Boy cartridge collection",
+  "name": "Catálogo Game Boy",
+  "short_name": "Game Boy",
+  "description": "Catálogo de Game Boy, GBC y GBA con tu colección. Funciona sin conexión.",
+  "lang": "es",
   "start_url": "/gameboy-collection-tracker/",
+  "scope": "/gameboy-collection-tracker/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#0f0f13",
-  "theme_color": "#8b5cf6",
+  "theme_color": "#0f0f13",
   "icons": [
-    {
-      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>",
-      "sizes": "any",
-      "type": "image/svg+xml"
-    }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

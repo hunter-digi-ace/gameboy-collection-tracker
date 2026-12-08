@@ -1,16 +1,16 @@
 {
-  "name": "gb-collection-web",
-  "version": "1.0.0",
+  "name": "gb-catalogo",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Game Boy Collection Tracker — Web App",
+  "description": "Catálogo y colección de Game Boy, sin conexión en el móvil",
   "scripts": {
+    "catalogo": "node scripts/build-catalog.mjs",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.49.0",
     "preact": "^10.25.0"
   },
   "devDependencies": {

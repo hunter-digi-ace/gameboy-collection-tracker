@@ -1,15 +1,16 @@
 {
   "name": "gb-collection-bot",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Telegram bot for tracking Game Boy collection",
+  "description": "Bot de Telegram del catálogo Game Boy (Cloudflare Worker + D1)",
   "scripts": {
     "deploy": "wrangler deploy",
-    "dev": "wrangler dev"
+    "dev": "wrangler dev",
+    "esquema": "wrangler d1 execute gb-catalogo --remote --file=schema.sql",
+    "catalogo": "wrangler d1 execute gb-catalogo --remote --file=catalogo.sql"
   },
-  "dependencies": {
-    "grammy": "^1.34.0",
-    "@grammyjs/parse-mode": "^1.11.0"
+  "devDependencies": {
+    "wrangler": "^4.0.0"
   }
 }

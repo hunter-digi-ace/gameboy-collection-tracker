@@ -1,218 +1,135 @@
-import { useState, useEffect } from "preact/hooks";
-import { toggleOwnership, updateCollectionEntry, fetchCollection } from "../api.js";
+import { regionalNames, PLATFORM_LABEL, KIND_LABEL, REGION_LABEL } from "../catalog.js";
+import { addCopy, updateCopy, removeCopy, toggleWish, copiesOf, isWish, ESTADOS, VERSIONES } from "../store.js";
+import { Badge } from "./GameList.jsx";
 
-export function GameDetail({ game, isOwned: initialOwned, onClose, onOwnedChange }) {
-  const [isOwned, setIsOwned] = useState(initialOwned);
-  const [collectionData, setCollectionData] = useState(null);
-  const [priceInput, setPriceInput] = useState("");
-  const [notesInput, setNotesInput] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState(null);
+const fmtDate = (d) => {
+  if (!d) return "";
+  const [y, m, day] = d.split("-");
+  const months = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  return [day && +day, m && months[+m - 1], y].filter(Boolean).join(" ");
+};
 
-  // Load collection entry data
-  useEffect(() => {
-    async function load() {
-      const items = await fetchCollection();
-      const entry = items.find(
-        (c) => c.game_id === game.id || c.bootleg_id === game.id
-      );
-      if (entry) {
-        setCollectionData(entry);
-        setPriceInput(entry.price_paid ? String(entry.price_paid) : "");
-        setNotesInput(entry.notes || "");
-      }
-    }
-    if (isOwned) load();
-  }, [game.id, isOwned]);
+function Row({ label, children }) {
+  if (!children || (Array.isArray(children) && !children.filter(Boolean).length)) return null;
+  return (
+    <div class="drow">
+      <div class="dlabel">{label}</div>
+      <div class="dval">{children}</div>
+    </div>
+  );
+}
 
-  // Update owned status when initialOwned changes
-  useEffect(() => {
-    setIsOwned(initialOwned);
-  }, [initialOwned]);
+// Versiones que sugerimos según las regiones en que salió el juego
+function suggestedVersions(g) {
+  const rg = (g.rg || "").split(",");
+  const out = [];
+  if (rg.includes("JP")) out.push("JP");
+  if (rg.includes("NA")) out.push("US");
+  if (rg.includes("EU")) out.push("EU", "ES");
+  if (rg.includes("AU")) out.push("AU");
+  return out.length ? out : VERSIONES;
+}
 
-  const handleToggle = async () => {
-    const result = await toggleOwnership(game.id);
-    if (!result.error) {
-      setIsOwned(result.owned);
-      onOwnedChange();
-      if (!result.owned) {
-        setCollectionData(null);
-      }
-    }
-  };
-
-  const handleSavePrice = async () => {
-    const amount = parseFloat(priceInput.replace(",", "."));
-    if (isNaN(amount) || amount < 0) {
-      setMessage({ type: "error", text: "Please enter a valid price." });
-      return;
-    }
-    setSaving(true);
-    const result = await updateCollectionEntry(game.id, { price_paid: amount });
-    setSaving(false);
-    if (result.success) {
-      setMessage({ type: "success", text: "Price updated!" });
-      onOwnedChange();
-    } else {
-      setMessage({ type: "error", text: result.error || "Failed to save." });
-    }
-  };
-
-  const handleSaveNotes = async () => {
-    setSaving(true);
-    const result = await updateCollectionEntry(game.id, { notes: notesInput });
-    setSaving(false);
-    if (result.success) {
-      setMessage({ type: "success", text: "Notes updated!" });
-      onOwnedChange();
-    } else {
-      setMessage({ type: "error", text: result.error || "Failed to save." });
-    }
-  };
-
-  const platformNames = {
-    GB: "Game Boy (DMG)",
-    GBC: "Game Boy Color",
-    GBA: "Game Boy Advance",
-  };
+export function GameDetail({ game: g, coll, setColl, onClose }) {
+  const copias = copiesOf(coll, g.id);
+  const wish = isWish(coll, g.id);
+  const names = regionalNames(g);
+  const versions = suggestedVersions(g);
+  const dates = [["JP", g.jp], ["EE. UU.", g.na], ["Europa", g.eu], ["Australia", g.au]].filter((x) => x[1]);
 
   return (
-    <div class="modal-overlay" onClick={onClose}>
-      <div class="modal" onClick={(e) => e.stopPropagation()}>
-        <button class="modal-close" onClick={onClose}>
-          ✕
-        </button>
-
-        <div class="modal-header">
-          <h2>{game.title_en}</h2>
-          <span class={`platform-badge plat-${(game.platform || "").toLowerCase()}`}>
-            {platformNames[game.platform] || game.platform}
-          </span>
+    <div class="sheet" role="dialog">
+      <div class="sheethead">
+        <button class="back" onClick={onClose}>‹ Volver</button>
+        <span class="sid">{g.id}</span>
+      </div>
+      <div class="sheetbody">
+        <h2>{g.t}</h2>
+        {g.o && <div class="jp">{g.o}</div>}
+        {g.ro && g.ro !== g.t && <div class="alt">{g.ro}</div>}
+        <div class="meta big">
+          <Badge g={g} />
+          {g.c && g.p !== "GBA" && <span>Cartucho {g.c}</span>}
+          {g.k !== "o" && <span>{KIND_LABEL[g.k]}</span>}
         </div>
 
-        <div class="modal-body">
-          {/* Game info */}
-          <div class="detail-grid">
-            <div class="detail-item">
-              <label>ID</label>
-              <code>{game.id}</code>
-            </div>
-            <div class="detail-item">
-              <label>Release Year</label>
-              <span>{game.release_year || "Unknown"}</span>
-            </div>
-            <div class="detail-item">
-              <label>Cartridge</label>
-              <span>{game.cartridge_type || "—"}</span>
-            </div>
-            <div class="detail-item">
-              <label>Regions</label>
-              <span>{game.regions || "—"}</span>
-            </div>
-            <div class="detail-item">
-              <label>Genre</label>
-              <span>{game.genre || "—"}</span>
-            </div>
-            <div class="detail-item">
-              <label>Developer</label>
-              <span>{game.developer || "—"}</span>
-            </div>
-            <div class="detail-item">
-              <label>Publisher</label>
-              <span>{game.publisher || "—"}</span>
-            </div>
-            <div class="detail-item">
-              <label>Languages</label>
-              <span>{game.languages || "—"}</span>
-            </div>
+        {/* ── Mis copias ── */}
+        <section class="mine">
+          <div class="minehead">
+            <h3>{copias.length ? `Lo tengo (${copias.length})` : "No lo tengo"}</h3>
+            {!copias.length && (
+              <button class={"wishbtn" + (wish ? " on" : "")} onClick={() => setColl(toggleWish(coll, g.id))}>
+                {wish ? "★ En mi lista de busco" : "☆ Lo busco"}
+              </button>
+            )}
           </div>
-
-          {/* Owned toggle */}
-          <div class="detail-actions">
-            <button
-              class={`btn ${isOwned ? "btn-danger" : "btn-primary"}`}
-              onClick={handleToggle}
-            >
-              {isOwned ? "❌ Remove from Collection" : "➕ Add to Collection"}
-            </button>
-          </div>
-
-          {/* Collection details (only when owned) */}
-          {isOwned && (
-            <div class="collection-details">
-              <h3>Your Copy</h3>
-
-              {/* Price */}
-              <div class="detail-field">
-                <label>Price Paid</label>
-                <div class="input-group">
-                  <input
-                    type="text"
-                    class="input"
-                    placeholder="e.g., 25"
-                    value={priceInput}
-                    onInput={(e) => setPriceInput(e.target.value)}
-                  />
-                  <span class="input-suffix">€</span>
-                  <button
-                    class="btn btn-small btn-primary"
-                    onClick={handleSavePrice}
-                    disabled={saving}
-                  >
-                    {saving ? "..." : "Save"}
-                  </button>
+          {copias.map((c) => (
+            <div class="copy" key={c.id}>
+              <div class="copyrow">
+                <label>Versión</label>
+                <div class="seg">
+                  {versions.map((v) => (
+                    <button key={v} class={c.version === v ? "on" : ""} onClick={() => setColl(updateCopy(coll, g.id, c.id, { version: c.version === v ? "" : v }))}>{v}</button>
+                  ))}
+                  {!versions.includes(c.version) && c.version && <button class="on">{c.version}</button>}
                 </div>
               </div>
-
-              {/* Notes */}
-              <div class="detail-field">
-                <label>Notes</label>
-                <textarea
-                  class="input textarea"
-                  rows="3"
-                  placeholder="Condition, where you got it, etc."
-                  value={notesInput}
-                  onInput={(e) => setNotesInput(e.target.value)}
-                />
-                <button
-                  class="btn btn-small btn-primary"
-                  onClick={handleSaveNotes}
-                  disabled={saving}
-                  style={{ marginTop: "0.5rem" }}
-                >
-                  {saving ? "..." : "Save Notes"}
-                </button>
+              <div class="copyrow">
+                <label>Estado</label>
+                <select value={c.estado} onChange={(e) => setColl(updateCopy(coll, g.id, c.id, { estado: e.currentTarget.value }))}>
+                  {ESTADOS.map((s) => <option value={s.v}>{s.label}</option>)}
+                </select>
               </div>
-
-              {/* Acquired date */}
-              {collectionData?.acquired_date && (
-                <div class="detail-field">
-                  <label>Acquired</label>
-                  <span>{collectionData.acquired_date}</span>
-                </div>
-              )}
+              <div class="copyrow">
+                <label>Precio €</label>
+                <input type="number" inputmode="decimal" min="0" step="0.5" value={c.precio}
+                  onChange={(e) => setColl(updateCopy(coll, g.id, c.id, { precio: e.currentTarget.value }))} />
+              </div>
+              <div class="copyrow">
+                <label>Nota</label>
+                <input type="text" value={c.nota} placeholder="Dónde lo compré, detalles…"
+                  onChange={(e) => setColl(updateCopy(coll, g.id, c.id, { nota: e.currentTarget.value }))} />
+              </div>
+              <div class="copyfoot">
+                <span>Añadido el {fmtDate(c.fecha)}</span>
+                <button class="del" onClick={() => confirm("¿Quitar esta copia de tu colección?") && setColl(removeCopy(coll, g.id, c.id))}>Quitar</button>
+              </div>
             </div>
-          )}
+          ))}
+          <button class="addcopy" onClick={() => setColl(addCopy(coll, g.id))}>
+            {copias.length ? "+ Añadir otra copia" : "✓ Lo tengo"}
+          </button>
+        </section>
 
-          {/* Message feedback */}
-          {message && (
-            <div class={`message message-${message.type}`}>
-              {message.text}
-            </div>
+        {/* ── Datos del juego ── */}
+        <section class="data">
+          {names.length > 0 && (
+            <Row label="Nombres">
+              <ul class="names">
+                {names.map((n) => (
+                  <li><b>{n.reg}</b> {n.name}{n.rom && <span class="rom"> · {n.rom}</span>}</li>
+                ))}
+              </ul>
+            </Row>
           )}
-
-          {/* Photos (Phase 2 placeholder) */}
-          {isOwned && collectionData?.cartridge_front_url && (
-            <div class="detail-photos">
-              <h3>Photos</h3>
-              <img
-                src={collectionData.cartridge_front_url}
-                alt={`${game.title_en} cartridge`}
-                class="photo-thumb"
-              />
-            </div>
-          )}
-        </div>
+          <Row label="Consola">{PLATFORM_LABEL[g.p] || g.p}</Row>
+          <Row label="Salida">
+            {dates.length ? dates.map(([r, d]) => <div>{r}: {fmtDate(d)}</div>) : g.y}
+          </Row>
+          <Row label="Regiones">{(g.rg || "").split(",").filter(Boolean).map((r) => REGION_LABEL[r] || r).join(", ")}</Row>
+          <Row label="Género">{[g.g, g.sg && g.sg !== (g.g || "").toLowerCase() ? g.sg : ""].filter(Boolean).join(" · ")}</Row>
+          <Row label="Jugadores">{g.pl}</Row>
+          <Row label="Precio en Japón">{g.pr}</Row>
+          <Row label="Desarrolla">{g.dev}</Row>
+          <Row label="Edita">{g.pub}</Row>
+          <Row label="Idiomas">{g.la}</Row>
+          <Row label="Saga">{g.f}</Row>
+          <Row label="Código">{g.s && g.s.split(" / ").map((s) => <div class="mono">{s}</div>)}</Row>
+          <Row label="País">{g.or}</Row>
+          <Row label="Tipo">{g.ty}</Row>
+          <Row label="Basado en">{g.bg}</Row>
+          <Row label="Notas">{g.no}</Row>
+        </section>
       </div>
     </div>
   );
