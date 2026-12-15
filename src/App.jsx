@@ -9,7 +9,7 @@ import { GameDetail } from "./components/GameDetail.jsx";
 import { Stats } from "./components/Stats.jsx";
 import { Settings } from "./components/Settings.jsx";
 
-const DEFAULT_FILTERS = { kind: "o", platform: "all", cart: "all", region: "all", own: "all", sort: "az" };
+const DEFAULT_FILTERS = { kind: "ob", platform: "all", cart: "all", region: "all", own: "all", sort: "az" };
 
 function useStored(key, initial) {
   const [v, setV] = useState(() => {
@@ -56,7 +56,7 @@ export function App() {
   const [syncInfo, setSyncInfo] = useState(getLink);
   const [coll, setColl] = useState(loadCollection);
   const [query, setQuery] = useState("");
-  const [filters, setFilters] = useStored("gb-filtros", DEFAULT_FILTERS);
+  const [filters, setFilters] = useStored("gb-filtros-v2", DEFAULT_FILTERS);
   const [tab, setTab] = useState("buscar");
   const [selected, setSelected] = useState(null);
   const [online, setOnline] = useState(navigator.onLine);
@@ -150,9 +150,9 @@ export function App() {
       {selected && <GameDetail game={selected} coll={coll} setColl={setColl} onClose={close} />}
 
       <nav class="bottom">
-        <button class={tab === "buscar" ? "on" : ""} onClick={() => setTab("buscar")}><span>🎮</span>Catálogo</button>
-        <button class={tab === "stats" ? "on" : ""} onClick={() => setTab("stats")}><span>📊</span>Mi colección</button>
-        <button class={tab === "ajustes" ? "on" : ""} onClick={() => setTab("ajustes")}><span>⚙️</span>Ajustes</button>
+        <button class={tab === "buscar" ? "on" : ""} onClick={() => setTab("buscar")} title="Catálogo"><span>🎮</span>Catálogo</button>
+        <button class={tab === "stats" ? "on" : ""} onClick={() => setTab("stats")} title="Mi colección"><span>📊</span>Mi colección</button>
+        <button class={tab === "ajustes" ? "on" : ""} onClick={() => setTab("ajustes")} title="Ajustes"><span>⚙️</span>Ajustes</button>
       </nav>
     </div>
   );

@@ -14,7 +14,12 @@ APP_URL = "https://hunter-digi-ace.github.io/gameboy-collection-tracker/"
 [[d1_databases]]
 binding = "DB"
 database_name = "gb-catalogo"
-database_id = "PON-AQUI-EL-ID-DE-D1"
+database_id = "0ceef8ac-b86d-475e-867a-a82661950e30"
+
+# Imágenes del catálogo (bucket privado de R2; solo lo lee el bot)
+[[r2_buckets]]
+binding = "IMG"
+bucket_name = "gb-catalogo-img"
 
 # Secretos (NO van aquí; se ponen con `npx wrangler secret put NOMBRE`):
 #   TELEGRAM_BOT_TOKEN   token de @BotFather

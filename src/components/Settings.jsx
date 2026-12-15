@@ -2,6 +2,7 @@ import { useState, useEffect } from "preact/hooks";
 import { exportCollection, importCollection, ownedIds } from "../store.js";
 import { unlink } from "../sync.js";
 import { forgetKey } from "../crypto.js";
+import { ThumbsCard } from "./Images.jsx";
 
 const fmtTime = (iso) => iso ? new Date(iso).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "nunca";
 
@@ -52,6 +53,8 @@ export function Settings({ catalog, coll, setColl, syncInfo, setSyncInfo, sync }
           <p>En Android: menú ⋮ de Chrome → <b>«Instalar aplicación»</b> o «Añadir a pantalla de inicio».</p>
         )}
       </section>
+
+      <ThumbsCard />
 
       <section class="card">
         <h3>Bot de Telegram</h3>

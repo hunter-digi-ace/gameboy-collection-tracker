@@ -82,6 +82,7 @@ export function search(games, query, f, coll) {
   const q = query.trim();
   let out = [];
   for (const g of games) {
+    if (f.kind === "ob" && g.k === "h") continue;
     if (f.kind === "o" && g.k !== "o") continue;
     if (f.kind === "h" && g.k !== "h") continue;
     if (f.kind === "b" && g.k !== "b") continue;
@@ -101,6 +102,29 @@ export function search(games, query, f, coll) {
   else out.sort((a, b) => a[1].t.localeCompare(b[1].t));
   return out.map((x) => x[1]);
 }
+
+// Nombre principal (el mismo que el bot): el europeo, si no el americano, si no el japonés en romaji
+export function displayName(g) {
+  const reg = {};
+  for (const part of (g.n || "").split("|")) {
+    const m = part.match(/^\s*([A-Z/]+)\s*:\s*(.+?)\s*$/);
+    if (!m) continue;
+    for (const r of m[1].split("/")) if (!reg[r]) reg[r] = m[2];
+  }
+  const latin = (x) => x && !/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(x);
+  if (latin(reg.EU)) return reg.EU;
+  if (latin(reg.US)) return reg.US;
+  if (reg.JP) { const r = reg.JP.match(/\(([^()]+)\)\s*$/); if (r) return r[1]; if (latin(reg.JP)) return reg.JP; }
+  return g.ro || g.t;
+}
+
+// Indicador de lo que no es un cartucho original (los originales no llevan nada)
+const TIPO_BOOT = {
+  "Sprite Swap": "🔧 Hack (cambio de sprites)", "Modified": "🔧 Hack", "Enhanced": "🔧 Hack mejorado",
+  "Translation Hack": "🔧 Traducción no oficial", "Port": "🏴‍☠️ Port pirata", "Multicart": "🏴‍☠️ Multicart pirata",
+  "Re-release": "📋 Copia / reedición pirata", "Original": "🏴‍☠️ Juego sin licencia", "Sin clasificar": "🏴‍☠️ Bootleg",
+};
+export const indicator = (g) => g.k === "h" ? "🧪 Homebrew" : g.k === "b" ? (TIPO_BOOT[g.ty] || "🏴‍☠️ Bootleg") : "";
 
 // "JP: ポケモン (Pocket Monsters) | US/EU: Pokémon Red" → [{reg:"JP", name:"ポケモン", rom:"Pocket Monsters"}, ...]
 export function regionalNames(g) {

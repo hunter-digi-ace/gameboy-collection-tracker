@@ -25,6 +25,8 @@ const FILES = {
   homebrew: ["06_homebrew_aftermarket.csv"],
   bootleg: ["05_bootleg_unlicensed_catalog.csv"],
 };
+// Opcional: sinopsis en español sacada de ScreenScraper (id, sinopsis). Si no está, no pasa nada.
+const SINOPSIS = "07_sinopsis_screenscraper.csv";
 // Misma derivación que en la app (src/crypto.js). Cambiarla obliga a volver a meter la clave.
 const KDF = { salt: "gb-catalogo-v1", iterations: 310000 };
 
@@ -137,6 +139,10 @@ async function main() {
     ...FILES.homebrew.flatMap(read).map((r) => official(r, "h")),
     ...FILES.bootleg.flatMap(read).map(bootleg),
   ].filter((g) => g.id && g.t);
+  if (existsSync(path.join(DIR, SINOPSIS))) {
+    const sy = new Map(read(SINOPSIS).map((r) => [r.id, r.sinopsis]));
+    for (const g of games) if (sy.get(g.id)) g.sy = sy.get(g.id);
+  }
   const seen = new Set();
   for (const g of games) { if (seen.has(g.id)) throw new Error("ID repetido: " + g.id); seen.add(g.id); }
 

@@ -1,6 +1,7 @@
-import { regionalNames, PLATFORM_LABEL, KIND_LABEL, REGION_LABEL } from "../catalog.js";
+import { regionalNames, displayName, indicator, PLATFORM_LABEL, REGION_LABEL } from "../catalog.js";
 import { addCopy, updateCopy, removeCopy, toggleWish, copiesOf, isWish, ESTADOS, VERSIONES } from "../store.js";
 import { Badge } from "./GameList.jsx";
+import { GameImages } from "./Images.jsx";
 
 const fmtDate = (d) => {
   if (!d) return "";
@@ -35,7 +36,13 @@ export function GameDetail({ game: g, coll, setColl, onClose }) {
   const wish = isWish(coll, g.id);
   const names = regionalNames(g);
   const versions = suggestedVersions(g);
-  const dates = [["JP", g.jp], ["EE. UU.", g.na], ["Europa", g.eu], ["Australia", g.au]].filter((x) => x[1]);
+  const dates = [["🇯🇵", "Japón", g.jp], ["🇺🇸", "EE. UU.", g.na], ["🇪🇺", "Europa", g.eu], ["🇦🇺", "Australia", g.au]].filter((x) => x[2]);
+  const name = displayName(g);
+  const ind = indicator(g);
+  const cap = (x) => x ? x.charAt(0).toUpperCase() + x.slice(1) : "";
+  // Igual que el bot: el subgénero ya trae la ruta completa ("action > platformer")
+  const genre = g.sg ? g.sg.split(">").map((x) => cap(x.trim())).join(" › ") : g.g;
+  const copyName = () => navigator.clipboard?.writeText(name).then(() => { const t = document.getElementById("copied"); if (t) { t.hidden = false; setTimeout(() => (t.hidden = true), 1200); } });
 
   return (
     <div class="sheet" role="dialog">
@@ -44,14 +51,16 @@ export function GameDetail({ game: g, coll, setColl, onClose }) {
         <span class="sid">{g.id}</span>
       </div>
       <div class="sheetbody">
-        <h2>{g.t}</h2>
+        <h2 class="copyname" title="Tocar para copiar" onClick={copyName}>{name} <span id="copied" class="copied" hidden>copiado</span></h2>
+        {g.t !== name && <div class="alt">{g.t}</div>}
         {g.o && <div class="jp">{g.o}</div>}
-        {g.ro && g.ro !== g.t && <div class="alt">{g.ro}</div>}
+        {g.ro && g.ro !== g.t && g.ro !== name && <div class="alt">{g.ro}</div>}
         <div class="meta big">
           <Badge g={g} />
           {g.c && g.p !== "GBA" && <span>Cartucho {g.c}</span>}
-          {g.k !== "o" && <span>{KIND_LABEL[g.k]}</span>}
         </div>
+        <GameImages id={g.id} />
+        {ind && <div class="indicator">{ind}{g.bg ? <> de <b>{g.bg}</b></> : ""}</div>}
 
         {/* ── Mis copias ── */}
         <section class="mine">
@@ -101,6 +110,13 @@ export function GameDetail({ game: g, coll, setColl, onClose }) {
           </button>
         </section>
 
+        {g.sy && (
+          <section class="synopsis">
+            <h3>Sinopsis</h3>
+            <p>{g.sy}</p>
+          </section>
+        )}
+
         {/* ── Datos del juego ── */}
         <section class="data">
           {names.length > 0 && (
@@ -114,10 +130,10 @@ export function GameDetail({ game: g, coll, setColl, onClose }) {
           )}
           <Row label="Consola">{PLATFORM_LABEL[g.p] || g.p}</Row>
           <Row label="Salida">
-            {dates.length ? dates.map(([r, d]) => <div>{r}: {fmtDate(d)}</div>) : g.y}
+            {dates.length ? dates.map(([f, r, d]) => <div title={r}>{f} {fmtDate(d)}</div>) : g.y}
           </Row>
           <Row label="Regiones">{(g.rg || "").split(",").filter(Boolean).map((r) => REGION_LABEL[r] || r).join(", ")}</Row>
-          <Row label="Género">{[g.g, g.sg && g.sg !== (g.g || "").toLowerCase() ? g.sg : ""].filter(Boolean).join(" · ")}</Row>
+          <Row label="Género">{genre}</Row>
           <Row label="Jugadores">{g.pl}</Row>
           <Row label="Precio en Japón">{g.pr}</Row>
           <Row label="Desarrolla">{g.dev}</Row>
@@ -127,7 +143,6 @@ export function GameDetail({ game: g, coll, setColl, onClose }) {
           <Row label="Código">{g.s && g.s.split(" / ").map((s) => <div class="mono">{s}</div>)}</Row>
           <Row label="País">{g.or}</Row>
           <Row label="Tipo">{g.ty}</Row>
-          <Row label="Basado en">{g.bg}</Row>
           <Row label="Notas">{g.no}</Row>
         </section>
       </div>

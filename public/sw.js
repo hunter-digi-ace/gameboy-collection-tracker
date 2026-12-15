@@ -1,7 +1,7 @@
 // Service worker: guarda la app y el catálogo en el móvil para usarlos sin conexión.
 // - La app (HTML, JS, CSS) y el catálogo se guardan al instalar.
 // - Con conexión se pide siempre la versión nueva; sin conexión se usa la guardada.
-const CACHE = "gb-catalogo-v3";
+const CACHE = "gb-catalogo-v4";
 const BASE = new URL("./", self.location).pathname;
 
 self.addEventListener("install", (event) => {
@@ -19,7 +19,8 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
+    // borra solo cachés viejas de la app; las imágenes ("gb-img-…") se conservan
+    for (const k of await caches.keys()) if (k !== CACHE && !k.startsWith("gb-img")) await caches.delete(k);
     await self.clients.claim();
   })());
 });

@@ -2,6 +2,7 @@
 //
 // - POST /telegram        → mensajes del bot (Telegram los manda aquí; se comprueba WEBHOOK_SECRET)
 // - POST /api/coleccion   → la app manda su colección, se junta con la del bot y se devuelve la juntada
+// - GET  /img/<ruta>      → imágenes del bucket privado (solo para la app enlazada: mismo código que la colección)
 //
 // La colección tiene el mismo formato que en la app (src/store.js):
 //   { v: 2, juegos: { id: { t, copias: [...] } }, busco: { id: { t, on } } }
@@ -16,6 +17,7 @@ export default {
     const env = { ...env0, ORIGIN: url.origin }; // dirección de este Worker (para /enlazar)
     try {
       if (url.pathname === "/api/coleccion") return await api(req, env);
+      if (url.pathname.startsWith("/img/")) return await img(req, env, decodeURIComponent(url.pathname.slice(5)));
       if (url.pathname === "/telegram" && req.method === "POST") {
         if (!env.WEBHOOK_SECRET || req.headers.get("X-Telegram-Bot-Api-Secret-Token") !== env.WEBHOOK_SECRET)
           return new Response("forbidden", { status: 403 });
@@ -82,6 +84,36 @@ async function api(req, env) {
   const merged = merge(JSON.parse(row.coleccion), JSON.parse(body));
   await saveColl(env, row.tg_id, merged);
   return new Response(JSON.stringify(merged), { headers: { ...cors, "Content-Type": "application/json" } });
+}
+
+// Imágenes para la app. Se piden con fetch y "Authorization: Bearer <código de /enlazar>",
+// así el código nunca va en la dirección. CORS solo para la app (y localhost, para probarla en el PC).
+const tokenOk = new Map(); // código → hasta cuándo vale (para no consultar D1 en cada imagen)
+async function img(req, env, key) {
+  const origin = req.headers.get("Origin") || "";
+  const app = env.APP_URL ? new URL(env.APP_URL).origin : "";
+  const okOrigin = origin === app || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+  const cors = okOrigin ? {
+    "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Authorization",
+    "Access-Control-Allow-Methods": "GET, OPTIONS", "Access-Control-Max-Age": "86400", "Vary": "Origin",
+  } : {};
+  if (req.method === "OPTIONS") return new Response(null, { status: okOrigin ? 204 : 403, headers: cors });
+  if (req.method !== "GET") return new Response("método", { status: 405, headers: cors });
+  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/, "");
+  if (!token || token.length < 20) return new Response("no autorizado", { status: 401, headers: cors });
+  if (!(tokenOk.get(token) > Date.now())) {
+    const row = await env.DB.prepare("SELECT tg_id FROM usuarios WHERE token = ?").bind(token).first();
+    if (!row || !allowed(env, row.tg_id)) return new Response("no autorizado", { status: 401, headers: cors });
+    tokenOk.set(token, Date.now() + 10 * 60_000);
+  }
+  if (!/^(indice\.json|plantillas\/[\w.-]+|juegos\/[\w-]+\/[\w.-]+)$/.test(key)) return new Response("no", { status: 404, headers: cors });
+  const obj = await env.IMG.get(key);
+  if (!obj) return new Response("no existe", { status: 404, headers: cors });
+  return new Response(obj.body, { headers: {
+    ...cors, "Content-Type": obj.httpMetadata?.contentType || "application/octet-stream",
+    // los nombres llevan un hash: no cambian nunca (salvo el índice)
+    "Cache-Control": key === "indice.json" ? "private, no-cache" : "private, max-age=31536000, immutable",
+  } });
 }
 
 // ───────────────────────── Telegram ─────────────────────────
@@ -186,19 +218,60 @@ async function findGames(env, q) {
 
 const tag = (g) => g.k === "b" ? `Bootleg ${g.p || ""}` : g.p === "GBC" && g.c === "negro" ? "GBC negro" : g.p;
 
+// Resultados: si hay más de una página y son de varias categorías, primero se elige categoría;
+// dentro de una categoría (o si todos son de la misma) se pasa de página con flechas.
+// La búsqueda se recupera del propio mensaje («…»), así los botones no necesitan guardar nada.
+const POR_PAG = 10;
+const CATS = [["GB", "Game Boy"], ["GBC", "Game Boy Color"], ["GBA", "Game Boy Advance"], ["B", "🏴‍☠️ Bootleg"], ["H", "🧪 Homebrew"]];
+const catOf = (g) => g.k === "b" ? "B" : g.k === "h" ? "H" : g.p;
+function resultsView(found, coll, q, cat, page) {
+  const counts = {};
+  for (const g of found) counts[catOf(g)] = (counts[catOf(g)] || 0) + 1;
+  const cats = CATS.filter(([c]) => counts[c]);
+  const head = `${found.length} resultado${found.length > 1 ? "s" : ""} para «${esc(q)}»`;
+  if (!cat && found.length > POR_PAG && cats.length > 1) {
+    const kb = [];
+    const bt = cats.map(([c, name]) => ({ text: `${name} (${counts[c]})`, callback_data: `q:${c}:0` }));
+    for (let i = 0; i < bt.length; i += 2) kb.push(bt.slice(i, i + 2));
+    kb.push([{ text: `Ver todos (${found.length})`, callback_data: "q:*:0" }]);
+    return { text: `${head}.\nSon muchos: elige una categoría o míralos todos.`, kb };
+  }
+  const list = cat && cat !== "*" ? found.filter((g) => catOf(g) === cat) : found;
+  const pages = Math.max(1, Math.ceil(list.length / POR_PAG));
+  page = Math.min(Math.max(0, page || 0), pages - 1);
+  const kb = list.slice(page * POR_PAG, (page + 1) * POR_PAG).map((g) => [{
+    text: `${has(coll, g.id) ? "✅ " : isWish(coll, g.id) ? "⭐ " : ""}${g.t} · ${tag(g)}${g.y ? " · " + g.y : ""}`.slice(0, 64),
+    callback_data: "g:" + g.id,
+  }]);
+  const c = cat || "*";
+  if (pages > 1) kb.push([
+    { text: page > 0 ? "◀️" : "·", callback_data: page > 0 ? `q:${c}:${page - 1}` : "x" },
+    { text: `${page + 1} / ${pages}`, callback_data: "x" },
+    { text: page < pages - 1 ? "▶️" : "·", callback_data: page < pages - 1 ? `q:${c}:${page + 1}` : "x" },
+  ]);
+  if (cat && cats.length > 1 && found.length > POR_PAG) kb.push([{ text: "↩️ Categorías", callback_data: "q::0" }]);
+  const catName = cat && cat !== "*" ? ` · ${CATS.find(([k]) => k === cat)?.[1] || cat} (${list.length})` : "";
+  return { text: `${head}${catName}:`, kb };
+}
+
 async function searchCmd(env, chat, tgId, q) {
   if (!q) return send(env, chat, "Escribe el nombre o el código del juego.");
   const found = await findGames(env, q);
   if (!found.length) return send(env, chat, `No encuentro nada con «${esc(q)}».`);
   if (found.length === 1) return showGame(env, chat, tgId, found[0].id);
   const { coll } = await getUser(env, tgId);
-  const top = found.slice(0, 10);
-  const kb = top.map((g) => [{
-    text: `${has(coll, g.id) ? "✅ " : isWish(coll, g.id) ? "⭐ " : ""}${g.t} · ${tag(g)}${g.y ? " · " + g.y : ""}`.slice(0, 64),
-    callback_data: "g:" + g.id,
-  }]);
-  const more = found.length > 10 ? `\n(Enseño 10 de ${found.length}; afina la búsqueda para ver más.)` : "";
-  return send(env, chat, `${found.length} resultado${found.length > 1 ? "s" : ""} para «${esc(q)}»:${more}`, { reply_markup: { inline_keyboard: kb } });
+  const v = resultsView(found, coll, q, "", 0);
+  return send(env, chat, v.text, { reply_markup: { inline_keyboard: v.kb } });
+}
+
+async function searchPage(env, cb, cat, page) {
+  const m = (cb.message.text || "").match(/«(.*)»/s);
+  if (!m) return;
+  const q = m[1], found = await findGames(env, q);
+  const { coll } = await getUser(env, cb.from.id);
+  const v = resultsView(found, coll, q, cat, page);
+  return tg(env, "editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: v.text, parse_mode: "HTML",
+    disable_web_page_preview: true, reply_markup: { inline_keyboard: v.kb } });
 }
 
 async function getGame(env, id) {
@@ -206,19 +279,55 @@ async function getGame(env, id) {
   return row ? JSON.parse(row.datos) : null;
 }
 
-function gameText(g, coll) {
-  const L = [`<b>${esc(g.t)}</b>`];
-  if (g.o) L.push(esc(g.o) + (g.ro && g.ro !== g.t ? ` <i>(${esc(g.ro)})</i>` : ""));
-  else if (g.en && g.en !== g.t) L.push(`<i>${esc(g.en)}</i>`);
+// Nombre que se enseña: el europeo, si no el americano, si no el japonés en romaji
+export function displayName(g) {
+  const reg = {};
+  for (const part of (g.n || "").split("|")) {
+    const m = part.match(/^\s*([A-Z/]+)\s*:\s*(.+?)\s*$/);
+    if (!m) continue;
+    for (const r of m[1].split("/")) if (!reg[r]) reg[r] = m[2];
+  }
+  const latin = (x) => x && !/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(x);
+  if (latin(reg.EU)) return reg.EU;
+  if (latin(reg.US)) return reg.US;
+  if (reg.JP) { const r = reg.JP.match(/\(([^()]+)\)\s*$/); if (r) return r[1]; if (latin(reg.JP)) return reg.JP; }
+  return g.ro || g.t;
+}
+
+const FLAG = { JP: "🇯🇵", US: "🇺🇸", EU: "🇪🇺", AU: "🇦🇺", ES: "🇪🇸", DE: "🇩🇪", FR: "🇫🇷", IT: "🇮🇹", UK: "🇬🇧", NL: "🇳🇱",
+  SE: "🇸🇪", KR: "🇰🇷", CN: "🇨🇳", TW: "🇹🇼", HK: "🇭🇰", RU: "🇷🇺", BR: "🇧🇷", WOR: "🌐", AS: "🌏" };
+
+// Indicador para lo que no es un cartucho original (los originales no llevan nada)
+const TIPO_BOOT = {
+  "Sprite Swap": "🔧 Hack (cambio de sprites)", "Modified": "🔧 Hack", "Enhanced": "🔧 Hack mejorado",
+  "Translation Hack": "🔧 Traducción no oficial", "Port": "🏴‍☠️ Port pirata", "Multicart": "🏴‍☠️ Multicart pirata",
+  "Re-release": "📋 Copia / reedición pirata", "Original": "🏴‍☠️ Juego sin licencia", "Sin clasificar": "🏴‍☠️ Bootleg",
+};
+const indicator = (g) => g.k === "h" ? "🧪 Homebrew" : g.k === "b" ? (TIPO_BOOT[g.ty] || "🏴‍☠️ Bootleg") : "";
+const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+// Sinopsis recortada en el final de una frase
+const SYN = 250; // sinopsis corta en la ficha; la completa, con el botón "Ampliar"
+function shortSyn(t, max = SYN) {
+  if (!t || t.length <= max) return t;
+  const cut = t.slice(0, max), i = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
+  return (i > 150 ? cut.slice(0, i + 1) : cut.replace(/\s+\S*$/, "")) + " …";
+}
+
+export function gameText(g, coll, opts = {}) {
+  const L = [`<code>${esc(displayName(g))}</code>`];
   L.push("");
-  L.push(`🎮 ${esc(PLAT[g.p] || g.p)}${g.c && g.p !== "GBA" ? ` · cartucho ${esc(g.c)}` : ""}${g.k === "h" ? " · homebrew" : g.k === "b" ? " · bootleg" : ""}`);
-  const dates = [["JP", g.jp], ["US", g.na], ["EU", g.eu]].filter((x) => x[1]).map((x) => `${x[0]} ${x[1]}`);
-  if (dates.length) L.push(`📅 ${esc(dates.join(" · "))}`);
+  L.push(`🎮 ${esc(PLAT[g.p] || g.p)}`);
+  const ind = indicator(g);
+  if (ind) L.push(ind + (g.bg ? ` de ${esc(g.bg)}` : ""));
+  const dates = [["JP", g.jp], ["US", g.na], ["EU", g.eu], ["AU", g.au]].filter((x) => x[1]);
+  if (dates.length) { L.push("📅"); for (const [r, d] of dates) L.push(`${FLAG[r]} ${r} ${esc(d)}`); }
   else if (g.y) L.push(`📅 ${esc(g.y)}`);
-  if (g.rg) L.push(`🌍 ${esc(g.rg.replace(/,/g, " · "))}`);
-  if (g.g) L.push(`🏷 ${esc(g.g)}${g.pl ? ` · ${esc(g.pl)} jug.` : ""}`);
-  if (g.s) L.push(`🔖 <code>${esc(g.s)}</code>`);
-  if (g.pr) L.push(`💴 ${esc(g.pr)}`);
+  if (g.rg && !opts.sinRegiones) L.push(`🌍 ${esc(g.rg.replace(/,/g, " · "))}`);
+  const gen = g.sg ? g.sg.split(">").map((x) => cap(x.trim())).join(" › ") : g.g;
+  if (gen) L.push(`🏷 ${esc(gen)}${g.pl ? ` · ${esc(g.pl)} jug.` : ""}`);
+  const who = [g.pub, g.dev].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i);
+  if (who.length) L.push(`🏢 ${esc(who.join(" · "))}`);
+  if (g.sy && opts.sinopsis) { L.push(""); L.push(`<i>${esc(shortSyn(g.sy, opts.sinopsis || SYN))}</i>`); }
   L.push("");
   const cs = copiesOf(coll, g.id);
   if (cs.length) {
@@ -229,6 +338,8 @@ function gameText(g, coll) {
   return L.join("\n");
 }
 
+// Botón "Sinopsis" (fila propia): la sinopsis no va en la ficha, llega en un mensaje aparte
+const synRow = (g) => g.sy ? [[{ text: "📖 Sinopsis", callback_data: "s:" + g.id }]] : [];
 function gameButtons(g, coll) {
   const id = g.id, cs = copiesOf(coll, id);
   const rows = [[{ text: cs.length ? "➕ Otra copia" : "✅ Lo tengo", callback_data: "a:" + id }]];
@@ -245,13 +356,92 @@ function gameButtons(g, coll) {
   return rows;
 }
 
-async function showGame(env, chat, tgId, id, editMsg) {
+// ── Imágenes (bucket R2 "IMG"): indice.json dice, por ficha, la región principal y sus ficheros ──
+let INDICE = null, FOTOS_OK = false;
+async function imagenes(env, id) {
+  if (!env.IMG) return null;
+  if (!INDICE) {
+    const o = await env.IMG.get("indice.json");
+    INDICE = o ? (await o.json()).juegos || {} : {};
+  }
+  const e = INDICE[id];
+  return e && Object.keys(e.regiones || {}).length ? e : null;
+}
+const visible = (html) => html.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+// Pie de foto: Telegram admite 1024 caracteres; si no cabe, se acorta la sinopsis
+function caption(g, coll) {
+  for (const sy of [0]) {
+    const t = gameText(g, coll, { sinRegiones: true, sinopsis: sy });
+    if (visible(t).length <= 1024) return t;
+  }
+  return gameText(g, coll, { sinRegiones: true, sinopsis: 0 }).slice(0, 1000);
+}
+function regionButtons(id, img, cur) {
+  const regs = Object.keys(img.regiones);
+  if (regs.length < 2) return [];
+  const bt = regs.map((r) => ({ text: `${r === cur ? "• " : ""}${FLAG[r] || ""} ${r}`.trim(), callback_data: `i:${id}:${r}` }));
+  const rows = [];
+  for (let i = 0; i < bt.length; i += 4) rows.push(bt.slice(i, i + 4));
+  return rows;
+}
+// Región que enseña ahora un mensaje (la marcada con "• " en sus botones)
+function currentRegion(msg) {
+  for (const row of msg?.reply_markup?.inline_keyboard || [])
+    for (const b of row) if ((b.callback_data || "").startsWith("i:") && b.text.startsWith("• ")) return b.callback_data.split(":")[2];
+  return null;
+}
+async function fotosTable(env) {
+  if (FOTOS_OK) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS fotos (clave TEXT PRIMARY KEY, file_id TEXT NOT NULL)").run();
+  FOTOS_OK = true;
+}
+// Manda (o cambia) la foto: con el file_id de Telegram si ya se subió antes; si no, desde R2
+async function sendFicha(env, method, base, key) {
+  await fotosTable(env);
+  const row = await env.DB.prepare("SELECT file_id FROM fotos WHERE clave = ?").bind(key).first();
+  const edit = method === "editMessageMedia";
+  let res;
+  if (row) {
+    res = edit ? await tg(env, method, { ...base, media: { ...base.media, media: row.file_id } }) : await tg(env, method, { ...base, photo: row.file_id });
+    if (res) return res;
+  }
+  const obj = await env.IMG.get(key);
+  if (!obj) return null;
+  const fd = new FormData();
+  const file = new Blob([await obj.arrayBuffer()], { type: "image/jpeg" });
+  for (const [k, v] of Object.entries(base)) if (k !== "media") fd.append(k, typeof v === "object" ? JSON.stringify(v) : String(v));
+  if (edit) { fd.append("media", JSON.stringify({ ...base.media, media: "attach://ficha" })); fd.append("ficha", file, "ficha.jpg"); }
+  else fd.append("photo", file, "ficha.jpg");
+  res = await tg(env, method, fd);
+  const msg = res && res.photo ? res : null;
+  const fid = msg?.photo?.[msg.photo.length - 1]?.file_id;
+  if (fid) await env.DB.prepare("INSERT OR REPLACE INTO fotos (clave, file_id) VALUES (?, ?)").bind(key, fid).run();
+  return res;
+}
+
+// Enseña la ficha. Sin editMsg: mensaje nuevo (foto si hay imagen). Con editMsg: actualiza ese mensaje;
+// si "region" viene, cambia también la foto a esa región.
+async function showGame(env, chat, tgId, id, editMsg, opts = {}) {
   const g = await getGame(env, id);
   if (!g) return send(env, chat, "Esa ficha ya no existe.");
   const { coll } = await getUser(env, tgId);
-  const body = { text: gameText(g, coll), parse_mode: "HTML", reply_markup: { inline_keyboard: gameButtons(g, coll) } };
-  if (editMsg) return tg(env, "editMessageText", { chat_id: chat, message_id: editMsg, ...body });
-  return tg(env, "sendMessage", { chat_id: chat, ...body });
+  const img = await imagenes(env, id);
+  if (!img || (editMsg && !opts.isPhoto)) {
+    const body = { text: gameText(g, coll), parse_mode: "HTML", reply_markup: { inline_keyboard: [...synRow(g), ...gameButtons(g, coll)] } };
+    if (editMsg) return tg(env, "editMessageText", { chat_id: chat, message_id: editMsg, ...body });
+    return tg(env, "sendMessage", { chat_id: chat, ...body });
+  }
+  const reg = img.regiones[opts.region] ? opts.region : img.regiones[opts.current] ? opts.current : img.principal in img.regiones ? img.principal : Object.keys(img.regiones)[0];
+  const cap = caption(g, coll);
+  const markup = { inline_keyboard: [...regionButtons(id, img, reg), ...synRow(g), ...gameButtons(g, coll)] };
+  const key = `juegos/${id}/${img.regiones[reg].ficha}`;
+  if (!editMsg) {
+    const r = await sendFicha(env, "sendPhoto", { chat_id: chat, caption: cap, parse_mode: "HTML", reply_markup: markup }, key);
+    if (r) return r;
+    return tg(env, "sendMessage", { chat_id: chat, text: gameText(g, coll), parse_mode: "HTML", reply_markup: { inline_keyboard: [...synRow(g), ...gameButtons(g, coll)] } });
+  }
+  if (opts.region) return sendFicha(env, "editMessageMedia", { chat_id: chat, message_id: editMsg, media: { type: "photo", caption: cap, parse_mode: "HTML" }, reply_markup: markup }, key);
+  return tg(env, "editMessageCaption", { chat_id: chat, message_id: editMsg, caption: cap, parse_mode: "HTML", reply_markup: markup });
 }
 
 const newCopyId = () => Math.random().toString(36).slice(2, 9);
@@ -263,6 +453,29 @@ async function onButton(cb, env) {
   if (op === "g") {
     await tg(env, "answerCallbackQuery", { callback_query_id: cb.id });
     return showGame(env, chat, tgId, id);
+  }
+  if (op === "x") return tg(env, "answerCallbackQuery", { callback_query_id: cb.id });
+  if (op === "q") {
+    await tg(env, "answerCallbackQuery", { callback_query_id: cb.id });
+    return searchPage(env, cb, id, Number(extra) || 0);
+  }
+  const isPhoto = !!cb.message.photo, current = currentRegion(cb.message);
+  if (op === "s") {  // sinopsis completa en un mensaje aparte (respondiendo a la ficha)
+    await tg(env, "answerCallbackQuery", { callback_query_id: cb.id });
+    const g = await getGame(env, id);
+    if (!g?.sy) return;
+    const parts = [];
+    let t = g.sy.trim();
+    while (t.length > 3900) { let i = t.lastIndexOf(" ", 3900); if (i < 1000) i = 3900; parts.push(t.slice(0, i)); t = t.slice(i).trim(); }
+    parts.push(t);
+    for (const [n, part] of parts.entries())
+      await send(env, chat, `${n ? "" : `📖 <b>${esc(displayName(g))}</b>\n\n`}<i>${esc(part)}</i>`, n ? {} : { reply_parameters: { message_id: mid, allow_sending_without_reply: true } });
+    return;
+  }
+  if (op === "i") {
+    await tg(env, "answerCallbackQuery", { callback_query_id: cb.id });
+    if (extra === current) return;
+    return showGame(env, chat, tgId, id, mid, { isPhoto, region: extra });
   }
   const user = await getUser(env, tgId);
   const c = user.coll, now = Date.now(), cs = copiesOf(c, id);
@@ -283,7 +496,7 @@ async function onButton(cb, env) {
   }
   await saveColl(env, tgId, c);
   await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: toast });
-  return showGame(env, chat, tgId, id, mid);
+  return showGame(env, chat, tgId, id, mid, { isPhoto, current });
 }
 
 // ── Listas y resumen ──

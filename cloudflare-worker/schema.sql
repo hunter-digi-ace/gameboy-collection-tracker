@@ -24,3 +24,9 @@ CREATE TABLE IF NOT EXISTS usuarios (
   coleccion   TEXT NOT NULL DEFAULT '{"v":2,"juegos":{},"busco":{}}',
   actualizado INTEGER
 );
+
+-- Fotos ya subidas a Telegram: se guarda su file_id para no volver a mandarlas desde R2
+CREATE TABLE IF NOT EXISTS fotos (
+  clave   TEXT PRIMARY KEY,   -- ruta en R2 (juegos/GB-0883/ficha_xxxx.jpg)
+  file_id TEXT NOT NULL
+);

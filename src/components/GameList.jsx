@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "preact/hooks";
 import { addCopy, toggleWish, copiesOf, isWish } from "../store.js";
+import { Thumb } from "./Images.jsx";
 
 const PAGE = 60;
 
@@ -33,6 +34,7 @@ export function GameList({ games, coll, setColl, onOpen, resetKey, selectedId })
         const alt = g.en || (g.ro && g.ro !== g.t ? g.ro : "") || g.o || "";
         return (
           <li key={g.id} class={"row" + (copias.length ? " owned" : "") + (g.id === selectedId ? " sel" : "")}>
+            <Thumb id={g.id} />
             <button class="rowmain" onClick={() => onOpen(g)}>
               <div class="title">{g.t}</div>
               {alt && <div class="alt">{alt}</div>}
