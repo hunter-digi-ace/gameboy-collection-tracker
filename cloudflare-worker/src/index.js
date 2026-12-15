@@ -87,12 +87,13 @@ async function api(req, env) {
 }
 
 // Imágenes para la app. Se piden con fetch y "Authorization: Bearer <código de /enlazar>",
-// así el código nunca va en la dirección. CORS solo para la app (y localhost, para probarla en el PC).
+// así el código nunca va en la dirección. CORS solo para la app. Para probar la web en el PC
+// (localhost) hay que poner PRUEBAS_LOCALHOST = "1" en .dev.vars o en [vars]; en producción no está.
 const tokenOk = new Map(); // código → hasta cuándo vale (para no consultar D1 en cada imagen)
 async function img(req, env, key) {
   const origin = req.headers.get("Origin") || "";
   const app = env.APP_URL ? new URL(env.APP_URL).origin : "";
-  const okOrigin = origin === app || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+  const okOrigin = origin === app || (env.PRUEBAS_LOCALHOST === "1" && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin));
   const cors = okOrigin ? {
     "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Authorization",
     "Access-Control-Allow-Methods": "GET, OPTIONS", "Access-Control-Max-Age": "86400", "Vary": "Origin",
