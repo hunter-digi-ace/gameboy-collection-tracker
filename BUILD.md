@@ -1,3 +1,5 @@
+> **Obsoleto.** Esta guía es de la versión anterior con Supabase, que ya no se usa. La arquitectura actual está en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
+
 # How to Build This Entire Project From Zero
 
 This document explains every step needed to recreate the **Game Boy Collection Tracker** — a Telegram bot + web app that share a Supabase database — starting from nothing. No step is skipped. No prior knowledge assumed beyond basic terminal usage.

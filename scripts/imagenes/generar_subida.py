@@ -9,6 +9,10 @@
 #   catalogo_imagenes/indice.csv + portada/ + etiqueta/   (imágenes únicas de Skraper)
 #   ../../revision/screenscraper/<S>_catalogo_vs_screenscraper.csv   (ficha del catálogo ↔ id de ScreenScraper)
 #   plantillas_cartucho/plantillas.csv + base_*.png + color_cartucho.csv
+#   manual/   imágenes añadidas a mano (mandan sobre las de ScreenScraper), con nombre
+#             <ficha>_<portada|etiqueta>_<REGIÓN>[_<plantilla>].<png|jpg|webp>
+#             p. ej. GB-0883_portada_ES.jpg · GB-0883_etiqueta_ES.png · GBA-0012_etiqueta_JP_gba_dorado.png
+#             (REGIÓN: ES, EU, UK, FR, IT, DE, JP, US, AU, KR…; plantilla: el tipo de plantillas.csv, si no la de siempre)
 # Escribe en subida/:
 #   plantillas/<sistema>_<tipo>.webp          plantilla del cartucho (sin pérdida, con transparencia)
 #   juegos/<ficha>/portada_<h>.webp           portada, lado mayor 1000 px, calidad 82
@@ -27,6 +31,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CAT = os.path.join(HERE, 'catalogo_imagenes'); PL = os.path.join(HERE, 'plantillas_cartucho')
 CRUCE = os.path.join(HERE, '..', '..', 'revision', 'screenscraper')
 OUT = os.path.join(HERE, 'subida')
+MANUAL = os.path.join(HERE, 'manual')
+RECTS_WEB = os.path.join(HERE, '..', '..', 'git', 'gameboy-collection-tracker', 'src', 'plantillas.json')  # rectángulos para la web
 # región de la ROM (No-Intro) → código corto; el orden de PRIORIDAD elige la portada principal
 REG = {'Spain': 'ES', 'Europe': 'EU', 'Germany': 'DE', 'France': 'FR', 'Italy': 'IT', 'United Kingdom': 'UK', 'Netherlands': 'NL',
        'Sweden': 'SE', 'Scandinavia': 'SE', 'Japan': 'JP', 'World': 'WOR', 'USA': 'US', 'Australia': 'AU', 'Korea': 'KR',
@@ -107,6 +113,23 @@ def trabajo(t):
     return fid, {'principal': orden[0], 'regiones': {k: regs[k] for k in orden}}
 
 
+def leer_manual(sistema_de):
+    """Imágenes de manual/: {ficha: [fila, …]} con la imagen copiada a catalogo_imagenes/<tipo>/<md5>.webp."""
+    out = {}
+    if not os.path.isdir(MANUAL): return out
+    for f in sorted(os.listdir(MANUAL)):
+        m = re.match(r'^([A-Z]+-\d+)_(portada|etiqueta)_([A-Z?]{2,3})(?:_([\w-]+))?\.(png|jpe?g|webp)$', f, re.I)
+        if not m: print(f'  manual: no entiendo el nombre "{f}" (ver cabecera del script)'); continue
+        fid, tipo, rg, pl = m.group(1).upper(), m.group(2).lower(), m.group(3).upper(), m.group(4)
+        src = os.path.join(MANUAL, f); h = hashlib.md5(open(src, 'rb').read()).hexdigest()
+        dst = os.path.join(CAT, tipo, h + '.webp')
+        if not os.path.exists(dst):
+            with Image.open(src) as im:
+                im = im.convert('RGBA') if im.mode in ('RGBA', 'LA', 'P') else im.convert('RGB'); im.save(dst, 'WEBP', quality=90, method=4)
+        out.setdefault(fid, []).append({'tipo': tipo, 'md5': h, 'region': rg, 'plantilla': pl, 'sistema': sistema_de.get(fid, 'GB')})
+    return out
+
+
 def main(solo):
     os.makedirs(os.path.join(OUT, 'plantillas'), exist_ok=True)
     P = pd.read_csv(os.path.join(PL, 'plantillas.csv'), encoding='utf-8-sig'); P = P[P.estado == 'generada']
@@ -119,21 +142,37 @@ def main(solo):
     color = {(r.sistema, r.rom): r.tipo_carcasa for r in color.itertuples()}
     I = pd.read_csv(os.path.join(CAT, 'indice.csv'), dtype=str)
     X = pd.concat([pd.read_csv(os.path.join(CRUCE, f'{s}_catalogo_vs_screenscraper.csv'), dtype=str) for s in ['GB', 'GBC', 'GBA']])
+    sistema_de = dict(zip(X.cat_id, X.sistema)); tipo_de = {r.cat_id: ('gbc_negro' if '02a_' in r.cat_file else 'gbc_transparente') for r in X.itertuples()}
+    manual = leer_manual(sistema_de)
     X = X[X.ss_ids.notna()]
+    falta = [f for f in manual if f not in set(X.cat_id)]  # fichas solo con imágenes a mano
+    if falta: X = pd.concat([X, pd.DataFrame({'cat_id': falta, 'ss_ids': '', 'cat_file': ''})])
     if solo: X = X[X.cat_id.isin(solo)]
     por_ss = {k: v for k, v in I.groupby('id_ss')}
     tareas = []
     for x in X.itertuples():
         # una ficha puede tener varios ids de ScreenScraper ("84411 | 571575"): se juntan todos
         partes = [por_ss[i] for i in (t.strip() for t in str(x.ss_ids).split('|')) if i in por_ss]
-        if not partes: continue
-        sub = pd.concat(partes)
+        if not partes and x.cat_id not in manual: continue
+        sub = pd.concat(partes) if partes else I.iloc[:0]
         filas = []
         for (s, rom), g in sorted(sub.groupby(['sistema', 'rom']), key=lambda kv: ('(Rev' in kv[0][1] or '(Beta' in kv[0][1] or '(Proto' in kv[0][1], kv[0][1])):
             m = dict(zip(g.tipo, g.md5))
             tipo = color.get((s, rom)) or DEFECTO.get(s) or ('gbc_negro' if '02a_' in x.cat_file else 'gbc_transparente')
             pk = f'{s}_{tipo}' if f'{s}_{tipo}' in plant else f"{s}_{DEFECTO.get(s, 'gbc_transparente')}"
             filas.append({'portada': m.get('portada'), 'etiqueta': m.get('etiqueta'), 'plantilla': pk, 'regiones': regiones(g.region.iloc[0])})
+        # imágenes a mano: por región, cambian solo lo que traen y conservan lo demás de ScreenScraper
+        for m in manual.get(x.cat_id, []):
+            base = next((dict(f) for f in filas if m['region'] in f['regiones']), None)
+            s = m['sistema']
+            if base is None: base = {'portada': None, 'etiqueta': None, 'plantilla': f"{s}_{DEFECTO.get(s) or tipo_de.get(x.cat_id, 'gbc_transparente')}"}
+            base[m['tipo']] = m['md5']; base['regiones'] = [m['region']]
+            if m['plantilla']:
+                pk = f"{s}_{m['plantilla']}"
+                if pk in plant: base['plantilla'] = pk
+                else: print(f"  manual: {x.cat_id}: no hay plantilla {pk} en plantillas.csv; uso {base['plantilla']}")
+            filas = [f for f in filas if f['regiones'] != [m['region']] or f is base]
+            filas.insert(0, base)
         if filas: tareas.append((x.cat_id, filas, plant, FONDO))
     print(f'{len(tareas)} fichas con imágenes', flush=True)
     idx_path = os.path.join(OUT, 'indice.json')
@@ -145,6 +184,11 @@ def main(solo):
     json.dump({'plantillas': {k: v['webp'] for k, v in plant.items()}, 'juegos': dict(sorted(indice.items()))},
               open(idx_path + '.tmp', 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
     os.replace(idx_path + '.tmp', idx_path)
+    if os.path.isdir(os.path.dirname(RECTS_WEB)):  # rectángulo de la etiqueta de cada plantilla, para montar el cartucho en la web
+        rects = {}
+        for k, v in plant.items():
+            with Image.open(v['png']) as im: rects[k] = [*v['rect'], *im.size]
+        with open(RECTS_WEB, 'w', encoding='utf-8') as fh: json.dump(rects, fh, separators=(',', ':'))
     import paquete_miniaturas; paquete_miniaturas.main()  # paquetes de miniaturas para la web
     tot = sum(os.path.getsize(os.path.join(a, f)) for a, _, fs in os.walk(OUT) for f in fs)
     print(f'hecho: {len(tareas)} fichas · {tot / 1024 / 1024:.0f} MB en {OUT}')

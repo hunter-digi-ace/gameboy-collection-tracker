@@ -3,6 +3,8 @@
 Catálogo completo de **Game Boy, Game Boy Color y Game Boy Advance** (oficiales, bootlegs y homebrew) con tu colección.
 Pensado para el móvil y para usarlo **sin conexión**, por ejemplo en un mercadillo.
 
+Cómo está hecho por dentro (web, bot, imágenes, seguridad y despliegue): [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
+
 ## Cómo se usa
 
 - Abre la web en el móvil e instálala: en Android, menú ⋮ → «Instalar aplicación»; en iPhone, Compartir → «Añadir a pantalla de inicio».
@@ -35,7 +37,7 @@ Esto genera también `cloudflare-worker/catalogo.sql`, los datos para el bot (no
 
 Está en `cloudflare-worker/` (Cloudflare Workers + base de datos D1, gratis y no se borra por no usarla).
 
-- Escríbele un nombre o un código y te enseña la ficha con botones: ✅ Lo tengo, ⭐ Lo busco, versión (JP, US, EU…).
+- Escríbele un nombre o un código y te enseña la ficha con foto (portada + cartucho), botones de región, 📖 Sinopsis, ✅ Lo tengo, ⭐ Lo busco y versión (JP, US, EU…). Si hay muchos resultados, primero eliges categoría y luego pasas páginas con flechas.
 - `/tengo`, `/busco`, `/stats`, `/copia` (te manda una copia de seguridad) y `/enlazar`.
 - `/enlazar` te manda un enlace: ábrelo en el móvil donde tienes la app y quedan conectados.
 
