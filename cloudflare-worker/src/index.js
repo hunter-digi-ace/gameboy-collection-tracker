@@ -106,7 +106,7 @@ async function img(req, env, key) {
     if (!row || !allowed(env, row.tg_id)) return new Response("no autorizado", { status: 401, headers: cors });
     tokenOk.set(token, Date.now() + 10 * 60_000);
   }
-  if (!/^(indice\.json|plantillas\/[\w.-]+|juegos\/[\w-]+\/[\w.-]+)$/.test(key)) return new Response("no", { status: 404, headers: cors });
+  if (!/^(indice\.json|plantillas\/[\w.-]+|miniaturas\/[\w.-]+|juegos\/[\w-]+\/[\w.-]+)$/.test(key)) return new Response("no", { status: 404, headers: cors });
   const obj = await env.IMG.get(key);
   if (!obj) return new Response("no existe", { status: 404, headers: cors });
   return new Response(obj.body, { headers: {

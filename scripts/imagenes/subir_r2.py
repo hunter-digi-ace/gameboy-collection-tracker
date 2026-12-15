@@ -12,7 +12,7 @@ import os, sys, json, hashlib, subprocess, threading
 sys.stdout.reconfigure(encoding='utf-8')
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, 'subida'); EST = os.path.join(OUT, '.subido.json')
-TIPOS = {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.json': 'application/json'}
+TIPOS = {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.json': 'application/json', '.bin': 'application/octet-stream'}
 args = sys.argv[1:]; bucket = args[args.index('--bucket') + 1] if '--bucket' in args else 'gb-catalogo-img'; prueba = '--prueba' in args
 suave = '--suave' in args
 if suave and os.name == 'nt':  # prioridad baja; los procesos de wrangler la heredan

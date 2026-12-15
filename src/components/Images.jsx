@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "preact/hooks";
-import { useIndice, useImage, regionsOf, pathOf, mountCartridge, thumbsStatus, downloadThumbs, imagesAvailable } from "../images.js";
+import { useIndice, useImage, regionsOf, pathOf, mountCartridge, thumbsStatus, imagesAvailable, startThumbs, thumbsJob, onThumbsProgress } from "../images.js";
 
 const FLAG = { JP: "🇯🇵", US: "🇺🇸", EU: "🇪🇺", AU: "🇦🇺", ES: "🇪🇸", DE: "🇩🇪", FR: "🇫🇷", IT: "🇮🇹", UK: "🇬🇧", NL: "🇳🇱",
   SE: "🇸🇪", KR: "🇰🇷", CN: "🇨🇳", TW: "🇹🇼", HK: "🇭🇰", RU: "🇷🇺", BR: "🇧🇷", WOR: "🌐", AS: "🌏" };
@@ -55,38 +55,37 @@ export function GameImages({ id }) {
   );
 }
 
-// Tarjeta de Ajustes: descargar todas las miniaturas para verlas sin conexión
+// Tarjeta de Ajustes: estado de las miniaturas (se descargan solas al abrir la app; aquí se ve el progreso)
 export function ThumbsCard() {
   const [st, setSt] = useState(null);
-  const [prog, setProg] = useState(null);
-  const ctrl = useRef(null);
-  useEffect(() => { if (imagesAvailable()) thumbsStatus().then(setSt).catch(() => setSt(null)); }, []);
+  const [prog, setProg] = useState(() => { const j = thumbsJob(); return j ? { ...j } : null; });
+  useEffect(() => {
+    if (!imagesAvailable()) return;
+    thumbsStatus().then(setSt).catch(() => setSt(null));
+    return onThumbsProgress((p) => {
+      if (p.finished) { setProg(null); thumbsStatus().then(setSt).catch(() => {}); }
+      else setProg(p);
+    });
+  }, []);
   if (!imagesAvailable()) return (
     <section class="card">
       <h3>Imágenes</h3>
       <p>Las portadas y cartuchos se ven cuando la app está enlazada con tu bot (/enlazar en Telegram).</p>
     </section>
   );
-  const start = async () => {
-    ctrl.current = new AbortController();
-    setProg({ done: st?.saved || 0, total: st?.total || 0, errors: 0 });
-    const r = await downloadThumbs((done, total, errors) => setProg({ done, total, errors }), ctrl.current.signal);
-    setProg(null);
-    setSt({ total: r.total, saved: r.done, errors: r.errors });
-  };
   return (
     <section class="card">
       <h3>Imágenes sin conexión</h3>
-      <p>Las portadas y cartuchos que abres quedan guardados en el móvil. Para ver también las miniaturas de la lista sin internet, descárgalas todas (unos 31 MB).</p>
-      {st && <p>{st.saved.toLocaleString("es-ES")} de {st.total.toLocaleString("es-ES")} miniaturas guardadas{st.errors ? ` · ${st.errors} fallaron` : ""}.</p>}
+      <p>Las miniaturas de la lista se descargan solas de una vez (unos 33 MB) al abrir la app con conexión, salvo con el ahorro de datos activado. Las portadas y cartuchos que abres también quedan guardados.</p>
+      {st && !prog && <p>{st.saved.toLocaleString("es-ES")} de {st.total.toLocaleString("es-ES")} miniaturas guardadas{st.errors ? ` · ${st.errors} fallaron` : ""}.</p>}
       {prog ? (
         <>
           <progress max={prog.total || 1} value={prog.done} style={{ width: "100%" }} />
-          <p>{prog.done.toLocaleString("es-ES")} / {prog.total.toLocaleString("es-ES")}{prog.errors ? ` · ${prog.errors} fallaron` : ""}</p>
-          <button onClick={() => ctrl.current?.abort()}>Parar</button>
+          <p>Descargando miniaturas: {prog.done.toLocaleString("es-ES")} / {prog.total.toLocaleString("es-ES")}{prog.errors ? ` · ${prog.errors} fallaron` : ""}</p>
+          <button onClick={() => prog.ctrl?.abort()}>Parar</button>
         </>
       ) : st && st.saved < st.total ? (
-        <button class="primary" onClick={start}>Descargar todas las miniaturas</button>
+        <button class="primary" onClick={() => { const j = startThumbs(); if (j) setProg({ ...j }); }}>Descargar las que faltan</button>
       ) : st ? <p>✓ Todas guardadas.</p> : null}
     </section>
   );

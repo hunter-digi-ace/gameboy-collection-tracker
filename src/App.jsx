@@ -8,6 +8,7 @@ import { GameList } from "./components/GameList.jsx";
 import { GameDetail } from "./components/GameDetail.jsx";
 import { Stats } from "./components/Stats.jsx";
 import { Settings } from "./components/Settings.jsx";
+import { autoThumbs } from "./images.js";
 
 const DEFAULT_FILTERS = { kind: "ob", platform: "all", cart: "all", region: "all", own: "all", sort: "az" };
 
@@ -77,6 +78,7 @@ export function App() {
     checkLink();
     addEventListener("hashchange", checkLink);
     load().catch((e) => (e instanceof NeedKey ? setLocked(e.message) : setError(String(e.message || e))));
+    autoThumbs();
     sync();
     const on = () => { setOnline(true); sync(); }, off = () => setOnline(false);
     addEventListener("online", on); addEventListener("offline", off);

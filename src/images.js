@@ -46,8 +46,10 @@ export function loadIndice() {
 
 export function imageURL(path) {
   if (urls.has(path)) return Promise.resolve(urls.get(path));
+  // Las miniaturas llegan en paquetes: si se están bajando, se espera a que acabe en vez de pedirlas una a una
+  const wait = job && /_160\.webp$/.test(path) ? job.promise.catch(() => {}) : Promise.resolve();
   if (!pending.has(path))
-    pending.set(path, fetchCached(path).then((r) => r.blob()).then((b) => {
+    pending.set(path, wait.then(() => fetchCached(path)).then((r) => r.blob()).then((b) => {
       const u = URL.createObjectURL(b);
       urls.set(path, u);
       return u;
@@ -121,13 +123,42 @@ export async function thumbsStatus() {
   const keys = new Set((await cache.keys()).map((r) => r.url));
   return { total: list.length, saved: list.filter((p) => keys.has(b.url + p)).length };
 }
+// Descarga: si el índice trae paquetes (varias miniaturas en un fichero de ~8 MB), uno por petición;
+// si se corta, se retoma por el paquete que faltaba. Si no hay paquetes, una a una.
 export async function downloadThumbs(onProgress, signal) {
+  const ix = await loadIndice();
   const list = await thumbsList(), b = base();
   const cache = await caches.open(CACHE);
   const keys = new Set((await cache.keys()).map((r) => r.url));
-  const todo = list.filter((p) => !keys.has(b.url + p));
-  let done = list.length - todo.length, errors = 0, i = 0;
+  let done = list.filter((p) => keys.has(b.url + p)).length, errors = 0;
   onProgress(done, list.length, errors);
+  if (ix?.miniaturas?.length) {
+    for (const pk of ix.miniaturas) {
+      if (signal?.aborted) break;
+      try {
+        const res = await fetch(b.url + pk.f, { headers: { Authorization: "Bearer " + b.token }, signal });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const buf = new Uint8Array(await res.arrayBuffer());
+        if (String.fromCharCode(...buf.slice(0, 4)) !== "GBP1") throw new Error("paquete no válido");
+        const hl = new DataView(buf.buffer).getUint32(4, true);
+        const head = JSON.parse(new TextDecoder().decode(buf.slice(8, 8 + hl)));
+        const start = 8 + hl;
+        for (const [p, o, n] of head) {
+          if (keys.has(b.url + p)) continue;
+          await cache.put(b.url + p, new Response(buf.slice(start + o, start + o + n), { headers: { "Content-Type": "image/webp" } }));
+          keys.add(b.url + p);
+          done++;
+        }
+      } catch (e) {
+        if (signal?.aborted) break;
+        errors += pk.n;
+      }
+      onProgress(done, list.length, errors);
+    }
+    return { done, total: list.length, errors };
+  }
+  const todo = list.filter((p) => !keys.has(b.url + p));
+  let i = 0;
   const worker = async () => {
     while (i < todo.length && !signal?.aborted) {
       const p = todo[i++];
@@ -137,4 +168,26 @@ export async function downloadThumbs(onProgress, signal) {
   };
   await Promise.all(Array.from({ length: 6 }, worker));
   return { done, total: list.length, errors };
+}
+
+// Descarga automática de las miniaturas al abrir la app (en paquetes de ~8 MB, unos 33 MB en total).
+// Solo con conexión y si el móvil no tiene activado el ahorro de datos. Ajustes enseña el progreso.
+let job = null;
+const listeners = new Set();
+export const thumbsJob = () => job;
+export function onThumbsProgress(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+export function startThumbs() {
+  if (job || !imagesAvailable() || !navigator.onLine) return job;
+  const ctrl = new AbortController();
+  job = { ctrl, done: 0, total: 0, errors: 0, promise: null };
+  job.promise = downloadThumbs((done, total, errors) => {
+    Object.assign(job, { done, total, errors });
+    listeners.forEach((f) => f({ ...job }));
+  }, ctrl.signal).finally(() => { const j = job; job = null; listeners.forEach((f) => f({ ...j, finished: true })); });
+  return job;
+}
+export async function autoThumbs() {
+  if (!imagesAvailable() || !navigator.onLine || navigator.connection?.saveData) return;
+  const st = await thumbsStatus().catch(() => null);
+  if (st && st.total && st.saved < st.total) startThumbs();
 }

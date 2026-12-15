@@ -145,6 +145,7 @@ def main(solo):
     json.dump({'plantillas': {k: v['webp'] for k, v in plant.items()}, 'juegos': dict(sorted(indice.items()))},
               open(idx_path + '.tmp', 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
     os.replace(idx_path + '.tmp', idx_path)
+    import paquete_miniaturas; paquete_miniaturas.main()  # paquetes de miniaturas para la web
     tot = sum(os.path.getsize(os.path.join(a, f)) for a, _, fs in os.walk(OUT) for f in fs)
     print(f'hecho: {len(tareas)} fichas · {tot / 1024 / 1024:.0f} MB en {OUT}')
 
